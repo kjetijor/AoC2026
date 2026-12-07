@@ -1,6 +1,6 @@
-use std::env::{args,vars};
-use std::io::BufRead;
 use std::collections::HashMap;
+use std::env::{args, vars};
+use std::io::BufRead;
 
 fn day1<T: std::io::Read>(rdr: T, top: bool) -> u64 {
     let mut items: HashMap<u64, usize> = HashMap::new();
@@ -8,15 +8,20 @@ fn day1<T: std::io::Read>(rdr: T, top: bool) -> u64 {
         let item = line.unwrap().parse::<u64>().unwrap();
         *items.entry(item).or_insert(0) += 1;
     }
-     topk(&items, 3, top).iter().fold(1, |accum, &(item, _)| accum * item )
+    topk(&items, 3, top)
+        .iter()
+        .fold(1, |accum, &(item, _)| accum * item)
 }
 
 fn topk(items: &HashMap<u64, usize>, k: usize, top: bool) -> Vec<(u64, usize)> {
-    let mut result: Vec<(u64, usize)> = items.iter().map(|(&value, &count)| (value,count)).collect();
+    let mut result: Vec<(u64, usize)> = items
+        .iter()
+        .map(|(&value, &count)| (value, count))
+        .collect();
     if top {
-        result.sort_by(|(_,a),(_, b)| b.cmp(a));
+        result.sort_by(|(_, a), (_, b)| b.cmp(a));
     } else {
-        result.sort_by(|(_,a),(_, b)| a.cmp(b));
+        result.sort_by(|(_, a), (_, b)| a.cmp(b));
     }
     result.truncate(k);
     result
@@ -26,7 +31,7 @@ fn main() {
     let args: Vec<String> = args().collect();
     if args.len() != 2 {
         eprintln!("Usage: {} <input_file>", args[0]);
-        std::process::exit(1);  
+        std::process::exit(1);
     }
     let top = !vars().any(|i| i.0 == "BOTTOM");
     let input_file = &args[1];
@@ -62,6 +67,6 @@ mod test {
 43
 43
 76";
-        assert_eq!(186276, day1(given.as_bytes()));
+        assert_eq!(186276, day1(given.as_bytes(), true));
     }
 }
