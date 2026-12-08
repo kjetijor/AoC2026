@@ -1,9 +1,9 @@
 pub mod day2;
 pub mod day3;
 
-use serde::de::DeserializeOwned;
 use std::env::args;
 
+#[cfg(test)]
 macro_rules! load_test_data {
     ($t:ty) => {{
         fn f() {}
@@ -18,9 +18,11 @@ macro_rules! load_test_data {
         crate::internal_load_test_data::<$t>(fn_path)
     }};
 }
+#[cfg(test)]
 pub(crate) use load_test_data;
 
-pub fn internal_load_test_data<T: DeserializeOwned>(
+#[cfg(test)]
+pub fn internal_load_test_data<T: serde::de::DeserializeOwned>(
     caller: &str,
 ) -> Result<T, Box<dyn std::error::Error>> {
     let parts = caller

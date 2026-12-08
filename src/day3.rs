@@ -29,6 +29,7 @@ impl Vector {
     fn rotate_counter_clockwise(&self) -> Self {
         Vector(-self.1, self.0)
     }
+    #[allow(unused)]
     fn add(&self, other: Vector) -> Vector {
         Vector(self.0 + other.0, self.1 + other.1)
     }

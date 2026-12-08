@@ -21,7 +21,7 @@ fn topk(items: &HashMap<u64, usize>, k: usize, top: bool) -> Vec<(u64, usize)> {
     if top {
         result.sort_by(|(_, a), (_, b)| b.cmp(a));
     } else {
-        result.sort_by(|(_, a), (_, b)| a.cmp(b));
+        result.sort_by_key(|item| item.1);
     }
     result.truncate(k);
     result

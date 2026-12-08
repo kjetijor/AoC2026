@@ -3,7 +3,6 @@ name = "aoc2026"
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
-backtrace = "0.3.77"
+[dev-dependencies]
 serde = { version = "1.0.229", features = ["derive", "serde_derive"] }
 serde_yaml = "0.9.34"
