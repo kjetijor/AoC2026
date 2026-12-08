@@ -1,7 +1,4 @@
-use std::{
-    cmp::max,
-    io::{BufRead, BufReader},
-};
+use std::io::{BufRead, BufReader};
 
 #[derive(Debug, PartialEq)]
 pub struct Grid {
@@ -19,6 +16,26 @@ pub enum GridError {
 impl From<std::io::Error> for GridError {
     fn from(value: std::io::Error) -> Self {
         Self::IOError(value.to_string())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Vector(i64, i64);
+
+impl Vector {
+    fn rotate_clockwise(&self) -> Self {
+        Vector(self.1, -self.0)
+    }
+    fn rotate_counter_clockwise(&self) -> Self {
+        Vector(-self.1, self.0)
+    }
+    fn add(&self, other: Vector) -> Vector {
+        Vector(self.0 + other.0, self.1 + other.1)
+    }
+    fn from_points(i: (i64, i64), j: (i64, i64)) -> Self {
+        let x = j.0 - i.0;
+        let y = j.1 - i.1;
+        Self(x, y)
     }
 }
 
@@ -63,6 +80,54 @@ impl Grid {
         }
         squares
     }
+    pub fn count_all_squares(&self) -> usize {
+        let mut trees: Vec<(i64, i64)> = Vec::new();
+        // for every pair of points, expand to possible square(s), divide by 4 as everything will be counted once per
+        // corner
+        for x in 0..self.dimension {
+            for y in 0..self.dimension {
+                if let Some(&tree) = self.tree_at(x, y)
+                    && tree
+                {
+                    trees.push((x.try_into().unwrap(), y.try_into().unwrap()))
+                }
+            }
+        }
+        let mut squares = 0;
+        for i in 0..trees.len() {
+            for j in i..trees.len() {
+                if i == j {
+                    continue;
+                }
+                let pos_i = trees[i];
+                let pos_j = trees[j];
+                let ij = Vector::from_points(pos_i, pos_j);
+                let ij_rotate_cw = ij.rotate_clockwise();
+                let ji = Vector::from_points(pos_j, pos_i);
+                let ji_rotate_ccw = ji.rotate_counter_clockwise();
+                let pos_k = (pos_i.0 + ij_rotate_cw.0, pos_i.1 + ij_rotate_cw.1);
+                let pos_l = (pos_j.0 + ji_rotate_ccw.0, pos_j.1 + ji_rotate_ccw.1);
+                let mut valid = true;
+                for val in [pos_k.0, pos_k.1, pos_l.0, pos_l.1] {
+                    if val < 0 || val >= self.dimension as i64 {
+                        valid = false;
+                        break;
+                    }
+                }
+                if valid
+                    && let (Some(&tree_k), Some(&tree_l)) = (
+                        self.tree_at(pos_k.0 as usize, pos_k.1 as usize),
+                        self.tree_at(pos_l.0 as usize, pos_l.1 as usize),
+                    )
+                    && tree_l
+                    && tree_k
+                {
+                    squares += 1;
+                }
+            }
+        }
+        squares / 2
+    }
     pub fn read_from<T: std::io::Read>(rdr: T) -> Result<Grid, GridError> {
         let br = BufReader::new(rdr);
         let lines = br
@@ -98,6 +163,36 @@ impl Grid {
 #[cfg(test)]
 mod test {
     use super::{Grid, GridError};
+    use crate::load_test_data;
+    use serde::Deserialize;
+
+    #[derive(Deserialize, Debug)]
+    struct GridTestEntry {
+        name: String,
+        expected: usize,
+        grids: Vec<String>,
+    }
+
+    #[derive(Deserialize, Debug)]
+    struct GridTestData(Vec<GridTestEntry>);
+
+    impl GridTestData {
+        fn iter_grids(&self, count: impl Fn(&Grid) -> usize) {
+            for entry in &self.0 {
+                for (n, grid) in entry.grids.iter().enumerate() {
+                    let grid = Grid::read_from(grid.as_bytes());
+                    assert!(grid.is_ok(), "failed to read grid {} for {}", n, entry.name);
+                    let grid = grid.unwrap();
+                    let square_count = count(&grid);
+                    assert_eq!(
+                        square_count, entry.expected,
+                        "count squares for entry {} in {}, got {}, expected {}",
+                        n, entry.name, square_count, entry.expected
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_grids() {
@@ -144,7 +239,6 @@ mod test {
             );
         }
     }
-
     #[test]
     fn test_count_squares() {
         for (raw_grid, squares) in [("##\n##\n", 1), ("#.#\n...\n#.#", 1), ("###\n###\n###", 5)] {
@@ -152,77 +246,14 @@ mod test {
             assert_eq!(grid.count_squares(), squares);
         }
     }
-
     #[test]
-    fn test_remaining_givens() {
-        let inputs = [
-            ("#...#\n.....\n.....\n.....\n#...#\n", 1),
-            (".#..#\n.....\n.....\n.#..#\n.....\n", 1),
-            (".....\n.....\n.##..\n.##..\n.....\n", 1),
-            ("#.###\n.##.#\n##.##\n.#.#.\n.##.#\n", 1),
-            (
-                "
-                #..#
-                .##.
-                .##.
-                #..#
-            ",
-                2,
-            ),
-            (
-                "
-                #...#
-                .....
-                ..#.#
-                .....
-                #.#.#
-            ",
-                2,
-            ),
-            (
-                "
-            #...#..
-            .......
-            ..#...#
-            .......
-            #...#..
-            .......
-            ..#...#
-            ",
-                2,
-            ),
-            (
-                ".##..
-            .##.#
-            .....
-            #.##.
-            ..##.
-            ",
-                2,
-            ),
-            (
-                "
-            #.#.#
-            .....
-            #.#.#
-            .....
-            #.#.#
-            ",
-                5,
-            ),
-            (
-                "#####
-                #####
-                #####
-                #####
-                #####
-                ",
-                30,
-            ),
-        ];
-        for (raw_grid, count) in inputs {
-            let grid = Grid::read_from(raw_grid.as_bytes()).unwrap();
-            assert_eq!(grid.count_squares(), count, "failed on grid {}", raw_grid);
-        }
+    fn test_given_regular_squares() {
+        let testdata = load_test_data!(GridTestData).expect("Failed to load test data");
+        testdata.iter_grids(Grid::count_squares);
+    }
+    #[test]
+    fn test_degenerate_squares() {
+        let testdata = load_test_data!(GridTestData).expect("Failed to load test data");
+        testdata.iter_grids(Grid::count_all_squares);
     }
 }

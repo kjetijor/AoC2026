@@ -1,7 +1,38 @@
 pub mod day2;
 pub mod day3;
 
+use serde::de::DeserializeOwned;
 use std::env::args;
+
+macro_rules! load_test_data {
+    ($t:ty) => {{
+        fn f() {}
+        fn type_name_of<T>(_: T) -> &'static str {
+            std::any::type_name::<T>()
+        }
+
+        let full_path = type_name_of(f);
+        let fn_path = full_path.strip_suffix("::f").unwrap_or(full_path);
+
+        // No semicolon here means the macro evaluates to this call's return value
+        crate::internal_load_test_data::<$t>(fn_path)
+    }};
+}
+pub(crate) use load_test_data;
+
+pub fn internal_load_test_data<T: DeserializeOwned>(
+    caller: &str,
+) -> Result<T, Box<dyn std::error::Error>> {
+    let parts = caller
+        .split("::")
+        .map(str::to_string)
+        .collect::<Vec<String>>();
+    assert_eq!(parts[0], "aoc2026");
+    assert_eq!(parts[2], "test");
+    let path = format!("testdata/{}/{}.yaml", parts[1], parts[3]);
+    let file = std::fs::File::open(path)?;
+    Ok(serde_yaml::from_reader(file)?)
+}
 
 pub struct AdventOfCode {
     pub input_filename: String,
@@ -15,9 +46,9 @@ impl AdventOfCode {
     }
     pub fn get() -> AdventOfCode {
         let mut part2_arg = None;
-        let mut filename_arg = None;
+        let filename_arg;
         let input_args = args().collect::<Vec<String>>();
-        let program_name = input_args.get(0).unwrap();
+        let program_name = input_args.first().unwrap();
         if input_args.len() == 3 {
             part2_arg = input_args.get(1);
             filename_arg = input_args.get(2);
