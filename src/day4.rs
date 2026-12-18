@@ -3,12 +3,15 @@ use std::{collections::HashSet, sync::LazyLock};
 const COLORS: &str = "roygbv";
 static ALLOWED_COLORS: LazyLock<HashSet<char>> = LazyLock::new(|| COLORS.chars().collect());
 
-fn find_disallowed_char(s: &str, allow_wildcard: bool) -> Option<char> {
-    let mut colors = ALLOWED_COLORS.clone();
-    if allow_wildcard {
-        colors.insert('?');
+pub fn allowed_color(ch: char, allow_wildcard: bool) -> bool {
+    match (ch, allow_wildcard) {
+        ('?', true) => true,
+        (ch, _) => ALLOWED_COLORS.contains(&ch),
     }
-    s.chars().find(|ch| colors.contains(ch))
+}
+
+fn find_disallowed_char(s: &str, allow_wildcard: bool) -> Option<char> {
+    s.chars().find(|ch| !allowed_color(*ch, allow_wildcard))
 }
 
 #[derive(PartialEq, Debug, Clone)]
@@ -20,29 +23,35 @@ impl BarCode {
     }
 }
 
+impl TryFrom<String> for BarCode {
+    type Error = char;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        value.as_str().try_into()
+    }
+}
+
 impl TryFrom<&str> for BarCode {
     type Error = char;
-    
+
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        if let Some(invalid) = value.chars().find(|ch| !(ALLOWED_COLORS.contains(ch) || *ch == '?')) {
+        if let Some(invalid) = find_disallowed_char(value, true) {
             return Err(invalid);
         }
         Ok(BarCode(value.to_string()))
-    } 
+    }
 }
 
-fn partition_by<I>(a: I, width: usize) -> Vec<Vec<char>> 
+fn partition_by<I>(a: I, width: usize) -> Vec<Vec<char>>
 where
-    I: IntoIterator<Item = char>
+    I: IntoIterator<Item = char>,
 {
-    a.into_iter().enumerate().fold(
-        vec![Vec::new(); width],
-
-        |mut acc, (i, c)| {
+    a.into_iter()
+        .enumerate()
+        .fold(vec![Vec::new(); width], |mut acc, (i, c)| {
             acc[i % width].push(c);
             acc
-        },
-    )
+        })
 }
 
 #[derive(PartialEq, Debug, Eq, Clone)]
@@ -59,19 +68,19 @@ impl Program {
         self.0.is_empty()
     }
     pub fn produces(&self, barcode: &BarCode) -> bool {
-        self.run().zip(barcode.0.chars()).all(
-            |(instruction, codepoint)| match (instruction, codepoint) {
+        self.run()
+            .zip(barcode.0.chars())
+            .all(|(instruction, codepoint)| match (instruction, codepoint) {
                 (_, '?') => true,
-                (a,b) => a == b
-            }
-        )
+                (a, b) => a == b,
+            })
     }
     pub fn find(barcode: &BarCode) -> Self {
         // for window size in 1 -> barcode length
         //   all       '?' -> a
         //.  one char  '?' -> pick char
         //.  more than one char -> abandon
-        
+
         'outer: for program_length in 1..barcode.len() {
             let mut program = String::new();
             for partition in partition_by(barcode.0.chars(), program_length) {
@@ -83,12 +92,26 @@ impl Program {
                     program.push('o');
                 } else {
                     assert!(unique.len() > 1);
-                    continue 'outer
+                    continue 'outer;
                 }
             }
-            return Program(program)
+            return Program(program);
         }
-        Program(barcode.0.chars().map(|ch| if ch == '?' { 'v' } else { ch }).collect())
+        Program(
+            barcode
+                .0
+                .chars()
+                .map(|ch| if ch == '?' { 'v' } else { ch })
+                .collect(),
+        )
+    }
+}
+
+impl TryFrom<String> for Program {
+    type Error = char;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        value.as_str().try_into()
     }
 }
 
@@ -96,7 +119,7 @@ impl TryFrom<&str> for Program {
     type Error = char;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        if let Some(invalid) = value.chars().find(|ch| !ALLOWED_COLORS.contains(ch)) {
+        if let Some(invalid) = find_disallowed_char(value, false) {
             return Err(invalid);
         }
         Ok(Program(value.to_string()))
@@ -111,14 +134,45 @@ impl std::fmt::Display for Program {
 
 #[cfg(test)]
 mod test {
-    use super::{Program,BarCode,partition_by};
+    use crate::day4::{ALLOWED_COLORS, COLORS, allowed_color};
+
+    use super::{BarCode, Program, partition_by};
+
+    #[test]
+    fn test_allowed_color() {
+        for c in COLORS.chars() {
+            assert!(allowed_color(c, true), "in allowed set, wildcard true");
+            assert!(allowed_color(c, false), "in allowed set, wildcard false");
+        }
+        for c in ('a'..='z').filter(|ch| !ALLOWED_COLORS.contains(ch)) {
+            assert!(
+                !allowed_color(c, true),
+                "outside allowed set, wildcard true"
+            );
+            assert!(
+                !allowed_color(c, false),
+                "outside allowed set, wildcard false"
+            );
+        }
+        assert!(allowed_color('?', true));
+        assert!(!allowed_color('?', false));
+    }
 
     #[test]
     fn test_partition() {
-        assert_eq!(partition_by("abcd".chars(), 2), vec![vec!['a', 'c'], vec!['b', 'd']]);
-        assert_eq!(partition_by("abcde".chars(), 2), vec![vec!['a', 'c', 'e'], vec!['b', 'd']]);
-        assert_eq!(partition_by("abc".chars(), 1), vec![vec!['a','b','c']]);
-        assert_eq!(partition_by("abc".chars(), 3), vec![vec!['a'],vec!['b'],vec!['c']]);
+        assert_eq!(
+            partition_by("abcd".chars(), 2),
+            vec![vec!['a', 'c'], vec!['b', 'd']]
+        );
+        assert_eq!(
+            partition_by("abcde".chars(), 2),
+            vec![vec!['a', 'c', 'e'], vec!['b', 'd']]
+        );
+        assert_eq!(partition_by("abc".chars(), 1), vec![vec!['a', 'b', 'c']]);
+        assert_eq!(
+            partition_by("abc".chars(), 3),
+            vec![vec!['a'], vec!['b'], vec!['c']]
+        );
     }
 
     #[test]
@@ -129,7 +183,11 @@ mod test {
 
     #[test]
     fn test_produces() {
-        for (input_program, barcode) in [("ovyvo", "o??v???y"), ("bvbg","??bg?v??"), ("b", "??b?????")] {
+        for (input_program, barcode) in [
+            ("ovyvo", "o??v???y"),
+            ("bvbg", "??bg?v??"),
+            ("b", "??b?????"),
+        ] {
             let program: Program = input_program.try_into().unwrap();
             let barcode: BarCode = barcode.try_into().unwrap();
             assert!(program.produces(&barcode))
@@ -157,8 +215,15 @@ mod test {
         for (raw_barcode, min_program) in [("o??v???y", 5), ("??bg?v??", 4), ("??b?????", 1)] {
             let barcode = raw_barcode.try_into().unwrap();
             let program = Program::find(&barcode);
-            assert_eq!(program.len(), min_program, "expected min length program of {} for {} (got program instead {}/{})", min_program, raw_barcode, program, program.len());
+            assert_eq!(
+                program.len(),
+                min_program,
+                "expected min length program of {} for {} (got program instead {}/{})",
+                min_program,
+                raw_barcode,
+                program,
+                program.len()
+            );
         }
     }
-
 }

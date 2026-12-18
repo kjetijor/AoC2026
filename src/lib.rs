@@ -1,7 +1,50 @@
 pub mod day2;
 pub mod day3;
+pub mod day4;
 
 use std::env::args;
+
+/*
+macro_rules! char_enum {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $Name:ident {
+            $($Variant:ident => $ch:literal),+ $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        $vis enum $Name {
+            $($Variant),+
+        }
+
+        impl $Name {
+            pub const fn as_char(self) -> char {
+                match self {
+                    $(Self::$Variant => $ch),+
+                }
+            }
+        }
+
+        impl From<$Name> for char {
+            fn from(value: $Name) -> char {
+                value.as_char()
+            }
+        }
+
+        impl TryFrom<char> for $Name {
+            type Error = char;
+
+            fn try_from(value: char) -> Result<Self, Self::Error> {
+                match value {
+                    $($ch => Ok(Self::$Variant),)+
+                    other => Err(other),
+                }
+            }
+        }
+    };
+}
+
+pub(crate) use char_enum; */
 
 #[cfg(test)]
 macro_rules! load_test_data {
